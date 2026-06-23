@@ -11,7 +11,11 @@ from .serializer import (
     LeadSerializer
 )
 import getpass
+import logging
+logger = logging.getLogger("leadapp")
+
 from django.db.models import Q  
+
 
 @api_view(['GET', 'POST'])
 def product_api(request):
@@ -39,11 +43,23 @@ def product_api(request):
 
         if serializer.is_valid():
 
-            serializer.save(
+            try:
+                serializer.save(
                 Added_By=getpass.getuser(),
                 Added_Dts=timezone.now()
             )
-
+            except Exception as e:
+                logger.error(
+                    f"Product Save Error: {str(e)}"
+                )
+                return Response(
+                    {
+                        "Success": False,
+                        "Message": str(e)
+                    },
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
+                
             return Response(
                 {
                     "Success": True,
@@ -53,14 +69,17 @@ def product_api(request):
                 status=status.HTTP_201_CREATED
             )
 
-        return Response(
-            {
-                "Success": False,
-                "Message": "Validation Failed",
-                "Errors": serializer.errors
-            },
-            status=status.HTTP_400_BAD_REQUEST
-        )
+    logger.error(
+        f"Product Validation Error: {serializer.errors}"
+    )
+
+    return Response(
+        {
+            "Success": False,
+            "Errors": serializer.errors
+        },
+        status=status.HTTP_400_BAD_REQUEST
+    )
 
 
 @api_view(['GET', 'PUT', 'DELETE'])
@@ -349,34 +368,70 @@ def lead_detail_api(request, pk):
         })
     
 def home(request):
+    try:
+        x = 10 / 0
+    except Exception as e:
+        logger.error(f"Test Error: {str(e)}")
+
     return render(request, "home.html")
-# PRODUCT CRUD
 
 def product_list(request):
+
     search = request.GET.get("search", "")
+
     products = Product.objects.all()
+
     if search:
-        products = products.filter(
-            Q(ProductName__icontains=search) |
-            Q(ProductID__icontains=search)
+
+        query = Q(
+            ProductName__icontains=search
         )
-        
-    return render(request, "product_list.html", {"products": products})
+
+        if search.isdigit():
+
+            query |= Q(
+                ProductID=int(search)
+            )
+
+        products = products.filter(query)
+
+    return render(
+        request,
+        "product_list.html",
+        {
+            "products": products
+        }
+    )
 
 def product_add(request):
 
-    form = ProductForm(request.POST or None)
+    form = ProductForm(
+        request.POST or None
+    )
 
     if form.is_valid():
 
-        product = form.save(commit=False)
+        try:
 
-        product.Added_By = getpass.getuser()
-        product.Added_Dts = timezone.now()
+            product = form.save(
+                commit=False
+            )
 
-        product.save()
+            product.Added_By = getpass.getuser()
 
-        return redirect("product_list")
+            product.Added_Dts = timezone.now()
+
+            product.save()
+
+            return redirect(
+                "product_list"
+            )
+
+        except Exception as e:
+
+            logger.error(
+                f"Product Save Error: {str(e)}"
+            )
 
     return render(
         request,
